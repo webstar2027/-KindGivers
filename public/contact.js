@@ -1,0 +1,10 @@
+const messagesEl=document.querySelector('#chat-messages'),input=document.querySelector('#chat-input'),form=document.querySelector('#chat-form');
+const history=[];
+function addBubble(text,who='bot'){const d=document.createElement('div');d.className=`chat-bubble ${who}`;d.textContent=text;messagesEl.append(d);messagesEl.scrollTop=messagesEl.scrollHeight;}
+async function sendQuestion(q){q=String(q||'').trim();if(!q)return;addBubble(q,'user');history.push({role:'user',content:q});input.disabled=true;form.querySelector('button').disabled=true;
+ try{const r=await fetch('/api/ai-support',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:history.slice(-10)})});const j=await r.json();if(!r.ok)throw new Error(j.error||'Support assistant is unavailable.');const answer=String(j.answer||'Sorry, I could not answer that. Please use the support form below.');addBubble(answer,'bot');history.push({role:'assistant',content:answer});}
+ catch(err){addBubble(err.message+' Please use the support form below if you need help.','bot');}
+ finally{input.disabled=false;form.querySelector('button').disabled=false;input.focus();}}
+form.onsubmit=e=>{e.preventDefault();const q=input.value;input.value='';sendQuestion(q)};
+document.querySelectorAll('[data-question]').forEach(b=>b.onclick=()=>sendQuestion(b.dataset.question));
+const support=document.querySelector('#support-form');support.onsubmit=async e=>{e.preventDefault();const status=document.querySelector('#support-status'),btn=support.querySelector('button');status.textContent='Sending…';btn.disabled=true;const fd=new FormData(support);const payload=Object.fromEntries(fd.entries());try{const r=await fetch('/api/support',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),j=await r.json();if(!r.ok)throw new Error(j.error||'Could not send request');status.textContent='Thank you — your request has been saved. Please keep your email available for a reply.';support.reset()}catch(err){status.textContent=err.message+' (If database setup is incomplete, please try again later.)'}finally{btn.disabled=false}};
