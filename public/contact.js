@@ -1,9 +1,18 @@
 const messagesEl=document.querySelector('#chat-messages'),input=document.querySelector('#chat-input'),form=document.querySelector('#chat-form');
-const history=[];
 function addBubble(text,who='bot'){const d=document.createElement('div');d.className=`chat-bubble ${who}`;d.textContent=text;messagesEl.append(d);messagesEl.scrollTop=messagesEl.scrollHeight;}
-async function sendQuestion(q){q=String(q||'').trim();if(!q)return;addBubble(q,'user');history.push({role:'user',content:q});input.disabled=true;form.querySelector('button').disabled=true;
- try{const r=await fetch('/api/ai-support',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:history.slice(-10)})});const j=await r.json();if(!r.ok)throw new Error(j.error||'Support assistant is unavailable.');const answer=String(j.answer||'Sorry, I could not answer that. Please use the support form below.');addBubble(answer,'bot');history.push({role:'assistant',content:answer});}
- catch(err){addBubble(err.message+' Please use the support form below if you need help.','bot');}
+function replyFor(question){
+ const q=question.toLowerCase();
+ if(/donat|give|contribut|payment/.test(q)&&!/problem|failed|pending|refund/.test(q)) return "To donate, browse the stories on the KindGivers homepage, open a campaign, choose Donate, enter your name, email and amount, then continue to the secure checkout. Only proceed when checkout is available and the campaign details are clear.";
+ if(/find|search|campaign|story|fundrais/.test(q)) return "Browse the campaign cards on the homepage. You can use the category filters and search box to find a story. Each published story has a share option so you can help spread the word.";
+ if(/anonymous|privacy|name|hide/.test(q)) return "The donation form includes an option to display your gift as anonymous. Your payment provider may still need information to process the transaction. Never share your card number, security code or banking password in a support message.";
+ if(/tax|deduct/.test(q)) return "KindGivers does not make a claim that gifts are tax-deductible. Please check the fundraiser's details and consult a qualified tax professional if you need tax guidance.";
+ if(/fail|problem|pending|refund|charged|receipt|transaction/.test(q)) return "For payment-specific questions, don't submit another payment until you have checked the transaction status. Use the support form below and include the transaction reference and date—but never include card numbers or security codes.";
+ if(/share|whatsapp|facebook|link/.test(q)) return "Open the story you want to share and tap its Share button. If your device doesn't show a share sheet, use Copy link and paste it into your preferred app.";
+ if(/about|kindgivers|what is/.test(q)) return "KindGivers is a website for sharing personal fundraising stories and helping people support causes through small acts of kindness. Read each campaign carefully to understand who is collecting funds and how they intend to use them.";
+ return "I can help with donating, finding or sharing a campaign, anonymity and privacy, tax questions, or payment troubleshooting. Choose one of the quick questions or send a message through the support form below for a human review.";
+}
+async function sendQuestion(q){q=String(q||'').trim();if(!q)return;addBubble(q,'user');input.disabled=true;form.querySelector('button').disabled=true;
+ try{await new Promise(resolve=>setTimeout(resolve,180));addBubble(replyFor(q),'bot');}
  finally{input.disabled=false;form.querySelector('button').disabled=false;input.focus();}}
 form.onsubmit=e=>{e.preventDefault();const q=input.value;input.value='';sendQuestion(q)};
 document.querySelectorAll('[data-question]').forEach(b=>b.onclick=()=>sendQuestion(b.dataset.question));

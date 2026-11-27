@@ -16,6 +16,7 @@ create table if not exists public.donations (
   id uuid primary key default gen_random_uuid(),
   campaign_id uuid not null references public.campaigns(id) on delete cascade,
   donor_name text not null default 'Anonymous',
+  donor_email text,
   amount numeric(12,2) not null,
   currency text not null default 'USD',
   tx_ref text unique not null,
@@ -39,3 +40,6 @@ create table if not exists public.support_requests (
   created_at timestamptz not null default now()
 );
 create index if not exists support_requests_created_idx on public.support_requests(created_at desc);
+
+-- Safe additive update for existing databases: preserve existing donation rows.
+alter table public.donations add column if not exists donor_email text;
