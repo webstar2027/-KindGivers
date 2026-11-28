@@ -44,9 +44,19 @@ Visit `/admin.html`. Use the `ADMIN_PASSWORD` configured in Render. Current admi
 The HTML/CSS/JS and assets stay in `public/`. Do not move the server, package manifest, or SQL schema into `public/`.
 
 ## Campaign photo uploads (Admin)
-The Admin campaign form uses a file picker for photos instead of an image URL. Supported formats are JPG, PNG, WebP, and GIF, up to 5 MB. Photo upload requires the Supabase Storage bucket below.
+The Admin campaign form uses a file picker for photos instead of an image URL. Supported original formats are JPG, PNG, and WebP. The browser automatically resizes to a maximum 1600 px longest edge and compresses to 2 MB or less before upload. Photo upload requires the Supabase Storage bucket below.
 
 ### Create the bucket
 In Supabase Dashboard → Storage → New bucket, create a bucket named `campaign-images` and set **Public bucket** on so public campaign pages can display photos. Do not add public upload permissions: uploads are handled by the authenticated Admin server using the Supabase service-role secret.
 
 Campaign images are uploaded to `campaigns/` paths and their public URLs are saved to each campaign's `image_url` database field. Replacing an image uploads a new file; old files are not automatically deleted.
+
+## Donation receipts
+
+After Flutterwave redirects back from a successful payment, KindGivers verifies the transaction server-side and shows a receipt page with a unique receipt number, donor, campaign, date, payment reference, amount and status. The receipt can be printed or saved as PDF through the browser print dialog. Email receipt delivery is optional and requires SMTP variables on Render (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `RECEIPT_FROM`). Until SMTP is configured and tested, the receipt will still display on screen but email delivery is not active. Apply `receipt-columns.sql` in Supabase before using receipt generation. Configure SMTP on Render if you want the receipt email automatically sent (SMTP values are optional; on-screen receipt remains available without them).
+
+Receipt times are currently displayed in UTC. KindGivers does not assert that donations are tax-deductible.
+
+### Optional receipt-email SMTP setup
+
+Set SMTP details from your email provider in Render environment variables: host, port (normally 587), secure flag (normally false for STARTTLS), SMTP username, SMTP password, and the verified sender address. Do not commit SMTP credentials to GitHub. Test in Flutterwave test mode first.

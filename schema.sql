@@ -23,6 +23,8 @@ create table if not exists public.donations (
   flutterwave_transaction_id text,
   payment_status text not null default 'pending',
   anonymous boolean not null default false,
+  receipt_number text unique,
+  receipt_email_sent_at timestamptz,
   created_at timestamptz not null default now()
 );
 create index if not exists donations_campaign_idx on public.donations(campaign_id);
@@ -43,3 +45,8 @@ create index if not exists support_requests_created_idx on public.support_reques
 
 -- Safe additive update for existing databases: preserve existing donation rows.
 alter table public.donations add column if not exists donor_email text;
+
+-- Safe additive update for donation receipts on existing databases.
+alter table public.donations add column if not exists receipt_number text;
+alter table public.donations add column if not exists receipt_email_sent_at timestamptz;
+create unique index if not exists donations_receipt_number_unique on public.donations(receipt_number) where receipt_number is not null;
