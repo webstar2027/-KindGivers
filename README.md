@@ -53,10 +53,10 @@ Campaign images are uploaded to `campaigns/` paths and their public URLs are sav
 
 ## Donation receipts
 
-After Flutterwave redirects back from a successful payment, KindGivers verifies the transaction server-side and shows a receipt page with a unique receipt number, donor, campaign, date, payment reference, amount and status. The receipt can be printed or saved as PDF through the browser print dialog. Email receipt delivery is optional and requires SMTP variables on Render (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `RECEIPT_FROM`). Until SMTP is configured and tested, the receipt will still display on screen but email delivery is not active. Apply `receipt-columns.sql` in Supabase before using receipt generation. Configure SMTP on Render if you want the receipt email automatically sent (SMTP values are optional; on-screen receipt remains available without them).
+After Flutterwave redirects back from a successful payment, KindGivers verifies the transaction server-side and shows a receipt page with a unique receipt number, donor, campaign, date, payment reference, amount and status. The receipt can be printed or saved as PDF through the browser print dialog. Email receipt delivery is optional and uses the Brevo transactional email API. Configure `BREVO_API_KEY`, `RECEIPT_FROM_EMAIL` (a sender address verified in Brevo), and optionally `RECEIPT_FROM_NAME` in Render. Until these are configured, the receipt still displays on screen but email delivery is inactive. Apply `receipt-columns.sql` in Supabase before using receipt generation.
 
 Receipt times are currently displayed in UTC. KindGivers does not assert that donations are tax-deductible.
 
-### Optional receipt-email SMTP setup
+### Optional receipt-email setup with Brevo
 
-Set SMTP details from your email provider in Render environment variables: host, port (normally 587), secure flag (normally false for STARTTLS), SMTP username, SMTP password, and the verified sender address. Do not commit SMTP credentials to GitHub. Test in Flutterwave test mode first.
+Set the Brevo API key and a verified sender email in Render environment variables: `BREVO_API_KEY`, `RECEIPT_FROM_EMAIL`, and optionally `RECEIPT_FROM_NAME` (KindGivers). Keep the API key private and never commit it to GitHub. Test in Flutterwave test mode first.
