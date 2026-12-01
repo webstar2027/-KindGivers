@@ -32,13 +32,18 @@ app.post('/api/donate',requireDb,async(req,res)=>{if(!FLW_SECRET_KEY)return res.
 async function verifyTransaction(id,ref){const r=await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(id)}/verify`,{headers:{Authorization:`Bearer ${FLW_SECRET_KEY}`}});const j=await r.json();const tx=j?.data;if(r.ok&&tx&&tx.status==='successful'&&tx.tx_ref===ref){const {data:pending}=await supabase.from('donations').select('*').eq('tx_ref',ref).single();if(pending&&Number(tx.amount)>=Number(pending.amount)&&tx.currency===pending.currency){await supabase.from('donations').update({payment_status:'successful',flutterwave_transaction_id:String(tx.id)}).eq('tx_ref',ref);return true;}}return false;}
 app.get('/payment-return',async(req,res)=>{const {status,tx_ref,transaction_id}=req.query;if(status==='successful'&&transaction_id&&tx_ref){try{const ok=await verifyTransaction(transaction_id,tx_ref);if(ok)return res.redirect(`/receipt.html?tx_ref=${encodeURIComponent(tx_ref)}&transaction_id=${encodeURIComponent(transaction_id)}`);return res.redirect('/?payment=unconfirmed');}catch{}}res.redirect('/?payment='+(status==='cancelled'?'cancelled':'failed'));});
 async function sendDonationReceiptEmail(receipt){
-  const apiKey=process.env.BREVO_API_KEY, senderEmail=process.env.RECEIPT_FROM_EMAIL;
-  if(!receipt.donor_email||!apiKey||!senderEmail)return false;
+  const smtpHost=process.env.BREVO_SMTP_HOST||'smtp-relay.brevo.com';
+  const smtpPort=Number(process.env.BREVO_SMTP_PORT||587);
+  const smtpUser=process.env.BREVO_SMTP_USER;
+  const smtpKey=process.env.BREVO_SMTP_KEY;
+  const senderEmail=process.env.RECEIPT_FROM_EMAIL;
+  if(!receipt.donor_email||!smtpUser||!smtpKey||!senderEmail)return false;
   const esc=(v)=>String(v||'').replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
   const senderName=process.env.RECEIPT_FROM_NAME||'KindGivers';
-  const html=`<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#17422f"><h1 style="color:#247546">KindGivers</h1><h2>Donation receipt</h2><p>Thank you for making a difference.</p><hr><p><b>Receipt:</b> ${esc(receipt.receipt_number)}</p><p><b>Donor:</b> ${esc(receipt.donor_name)}</p><p><b>Campaign:</b> ${esc(receipt.campaign_title)}</p><p><b>Date:</b> ${esc(receipt.donation_date)}</p><p><b>Payment reference:</b> ${esc(receipt.payment_reference)}</p><h2>${esc(receipt.currency)} ${Number(receipt.amount).toFixed(2)}</h2><p>Payment successful</p><p>Your kindness makes a difference. Thank you for supporting this cause.</p></div>`;
-  const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':apiKey,'Content-Type':'application/json','accept':'application/json'},body:JSON.stringify({sender:{name:senderName,email:senderEmail},to:[{email:receipt.donor_email,name:receipt.donor_name||'Donor'}],subject:`KindGivers donation receipt ${receipt.receipt_number}`,htmlContent:html})});
-  if(!response.ok){const detail=await response.text().catch(()=> '');throw new Error(`Brevo email API returned ${response.status}${detail?': '+detail.slice(0,300):''}`);}
+  const html=`<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#17422f\"><h1 style=\"color:#247546\">KindGivers</h1><h2>Donation receipt</h2><p>Thank you for making a difference.</p><hr><p><b>Receipt:</b> ${esc(receipt.receipt_number)}</p><p><b>Donor:</b> ${esc(receipt.donor_name)}</p><p><b>Campaign:</b> ${esc(receipt.campaign_title)}</p><p><b>Date:</b> ${esc(receipt.donation_date)}</p><p><b>Payment reference:</b> ${esc(receipt.payment_reference)}</p><h2>${esc(receipt.currency)} ${Number(receipt.amount).toFixed(2)}</h2><p>Payment successful</p><p>Your kindness makes a difference. Thank you for supporting this cause.</p></div>`;
+  const transporter=nodemailer.createTransport({host:smtpHost,port:smtpPort,secure:smtpPort===465,auth:{user:smtpUser,pass:smtpKey}});
+  const info=await transporter.sendMail({from:{name:senderName,address:senderEmail},to:{address:receipt.donor_email,name:receipt.donor_name||'Donor'},subject:`KindGivers donation receipt ${receipt.receipt_number}`,html});
+  if(!info.accepted||!info.accepted.length)throw new Error('SMTP server did not accept the recipient address.');
   return true;
 }
 app.get('/api/receipt',requireDb,async(req,res)=>{
@@ -54,7 +59,7 @@ app.get('/api/receipt',requireDb,async(req,res)=>{
     const receipt={receipt_number:receiptNumber,donor_name:d.donor_name,donor_email:d.donor_email,campaign_title:c?.title||'KindGivers campaign',donation_date:new Date(d.created_at).toLocaleString('en-US',{dateStyle:'long',timeStyle:'short',timeZone:'UTC'})+' UTC',payment_reference:d.tx_ref,amount:Number(d.amount),currency:d.currency,payment_status:'successful'};
     let emailSent=!!d.receipt_email_sent_at;
     if(!emailSent){try{emailSent=await sendDonationReceiptEmail(receipt);if(emailSent)await supabase.from('donations').update({receipt_email_sent_at:new Date().toISOString()}).eq('id',d.id);}catch(e){console.warn('Receipt email delivery failed:',e.message);}}
-    res.json({...receipt,email_sent:emailSent,email_note:emailSent?'Receipt email sent.':(process.env.BREVO_API_KEY&&process.env.RECEIPT_FROM_EMAIL?'Email delivery did not complete; receipt is available here.':'Email delivery is not configured yet.')});
+    res.json({...receipt,email_sent:emailSent,email_note:emailSent?'Receipt email sent.':(process.env.BREVO_SMTP_USER&&process.env.BREVO_SMTP_KEY&&process.env.RECEIPT_FROM_EMAIL?'Email delivery did not complete; receipt is available here.':'Email delivery is not configured yet.')});
   }catch(e){res.status(502).json({error:'Receipt verification is temporarily unavailable. Please contact support with your payment reference.'});}
 });
 app.post('/api/flutterwave-webhook',async(req,res)=>{const signature=req.headers['verif-hash'];if(!FLW_SECRET_HASH||signature!==FLW_SECRET_HASH)return res.status(401).send('Unauthorized');const data=req.body?.data;if(data?.id&&data?.tx_ref){try{await verifyTransaction(data.id,data.tx_ref);}catch{}}res.status(200).send('Webhook received');});
